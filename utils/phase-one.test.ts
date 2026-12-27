@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { generateReport } from './report';
 import { sanitizeText, sanitizeUrl } from './sanitize';
 import { cropPixels } from './screenshot';
-import { reportSchema, requestSchema, responseSchema, type Report } from './schema';
+import { contentRequestSchema, reportSchema, requestSchema, responseSchema, type Report } from './schema';
+import { uploadReport } from './cloud-contract';
 
 const bounds = { x: 1, y: 2, width: 100, height: 25 };
 const report: Report = {
@@ -59,6 +60,14 @@ describe('screenshot crops', () => {
 });
 
 describe('schemas', () => {
+  it('accepts local development URLs across capture, recording and upload', () => {
+    const local = 'http://127.0.0.1:48914/';
+    expect(reportSchema.safeParse({ ...report, page: { ...report.page, url: local } }).success).toBe(true);
+    expect(contentRequestSchema.safeParse({ type: 'diagnostics-arm', id: crypto.randomUUID(), origin: 'http://localhost:48914' }).success).toBe(true);
+    expect(uploadReport.safeParse({ schemaVersion: 1, id: crypto.randomUUID(), title: 'Synthetic issue',
+      pageUrl: local, capturedAt: Date.now(), reportMarkdown: '# Synthetic issue' }).success).toBe(true);
+    expect(reportSchema.safeParse({ ...report, page: { ...report.page, url: 'file:///tmp/private' } }).success).toBe(false);
+  });
   it('accepts only versioned reports with viewport data and a description', () => {
     expect(reportSchema.safeParse(report).success).toBe(true);
     expect(reportSchema.safeParse({ ...report, version: 2 }).success).toBe(false);

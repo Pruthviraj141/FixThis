@@ -11,7 +11,7 @@ export const managementToken = z.string().regex(/^fxt_w_[A-Za-z0-9_-]{43}$/);
 export const readToken = z.string().regex(/^fxt_r_[A-Za-z0-9_-]{43}$/);
 export const uploadReport = z.strictObject({
   schemaVersion: z.literal(1), id: z.uuid(), title: z.string().trim().min(1).max(CLOUD_LIMITS.title),
-  pageUrl: z.httpUrl().max(CLOUD_LIMITS.pageUrl).optional(),
+  pageUrl: z.url({ protocol: /^https?$/ }).max(CLOUD_LIMITS.pageUrl).optional(),
   capturedAt: z.number().int().nonnegative().max(8.64e15),
   reportMarkdown: z.string().min(1).max(CLOUD_LIMITS.markdownBytes),
   screenshot: z.strictObject({

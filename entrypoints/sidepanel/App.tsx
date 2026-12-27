@@ -1,5 +1,5 @@
 import { browser, type Browser } from 'wxt/browser';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Cloud from './Cloud';
 import { formatStyles, generateReport } from '../../utils/report';
 import { sanitizeUrl } from '../../utils/sanitize';
@@ -10,6 +10,7 @@ import { DiagnosticsToolbar, EvidenceView, request, useDiagnostics, type View } 
 type Target = { tabId: number; windowId: number };
 type Issue = { description: string; expected: string; actual: string };
 const emptyIssue: Issue = { description: '', expected: '', actual: '' };
+const SITE_ORIGINS = ['http://*/*', 'https://*/*'];
 
 async function png(screenshot: Screenshot) {
   const blob = await (await fetch(screenshot.url)).blob();
@@ -29,13 +30,14 @@ async function png(screenshot: Screenshot) {
 type FrozenReport = Omit<Extract<Report, { version: 2 }>, 'issue'>;
 type SavedReport = { tabId: number; report: FrozenReport; screenshot?: Screenshot };
 
-function CapturePanel({ target, tab, saved, setSaved }: {
-  target: Target; tab: Browser.tabs.Tab; saved?: SavedReport; setSaved: (value?: SavedReport) => void;
+function CapturePanel({ target, tab, saved, setSaved, onRefreshTab }: {
+  target: Target; tab: Browser.tabs.Tab; saved?: SavedReport; setSaved: (value?: SavedReport) => void; onRefreshTab: () => Promise<void>;
 }) {
   const { tabId, windowId } = target;
   const [capture, setCapture] = useState<Capture | null>(null);
   const [picking, setPicking] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [siteAccess, setSiteAccess] = useState(false);
   const [busy, setBusy] = useState('');
   const [issue, setIssue] = useState(emptyIssue);
   const [notice, setNotice] = useState('');
@@ -93,13 +95,19 @@ function CapturePanel({ target, tab, saved, setSaved }: {
     const onStorage = (changes: Record<string, Browser.storage.StorageChange>, area: string) => {
       if (area === 'session' && `fixthis:capture:${tabId}` in changes) void refresh();
     };
+    const checkPermissions = () => {
+      void browser.permissions.contains({ origins: SITE_ORIGINS }).then((allowed) => setSiteAccess(allowed)).catch(() => {});
+    };
     browser.runtime.onMessage.addListener(onMessage);
     browser.storage.onChanged.addListener(onStorage);
+    window.addEventListener('focus', checkPermissions);
     void refresh();
+    checkPermissions();
     return () => {
       sequence++;
       browser.runtime.onMessage.removeListener(onMessage);
       browser.storage.onChanged.removeListener(onStorage);
+      window.removeEventListener('focus', checkPermissions);
     };
   }, [tabId, windowId, tab.url]);
 
@@ -116,6 +124,14 @@ function CapturePanel({ target, tab, saved, setSaved }: {
     }
   }
 
+  async function grantSiteAccess() {
+    const allowed = await browser.permissions.request({ origins: SITE_ORIGINS });
+    setSiteAccess(allowed);
+    if (!allowed) throw new Error('Site access was not granted.');
+    await onRefreshTab();
+    setNotice('Site access granted for all websites.');
+  }
+
   function edit(field: keyof Issue, value: string) {
     setIssue((current) => ({ ...current, [field]: value }));
     setReview(false);
@@ -123,20 +139,24 @@ function CapturePanel({ target, tab, saved, setSaved }: {
 
   return <>
     <DiagnosticsToolbar session={session} tabId={tabId} windowId={windowId} busy={Boolean(busy)}
-      blocked={unsupported || !pageUrl} view={view} setView={setView} run={run} clear={() => setSnapshot(undefined)} />
+      blocked={unsupported} view={view} setView={setView} run={run} clear={() => setSnapshot(undefined)} />
     <section className="section tab-section" aria-label="Current tab">
       {view === 'Inspect' && <><div className="tab">
         <span className="dot" data-state={unsupported ? 'blocked' : pageUrl ? 'ready' : 'unknown'} />
         <div>
           <div className="tab-title">{capture?.context.page.title || (pageUrl ? new URL(pageUrl).hostname : 'Current tab')}</div>
-          <div className="subtle">{unsupported ? 'Chrome restricts access to this page' : pageUrl || 'Click the toolbar icon to grant page access'}</div>
+          <div className="subtle">{unsupported ? 'Chrome restricts access to this page' : pageUrl || (siteAccess ? 'Open a regular website to inspect' : 'Grant site access below or click the toolbar icon')}</div>
         </div>
       </div>
-      <button className="primary wide" disabled={unsupported || loading || Boolean(busy) || picking}
-        onClick={() => void run('Opening picker', async () => {
-          const result = await request({ type: 'start', ...target });
-          setPicking(Boolean(result.picking));
-        })}>{picking ? 'Picker active' : 'Select Element'}</button></>}
+      <div className="tab-actions">
+        {!siteAccess && <button className="wide" disabled={Boolean(busy)}
+          onClick={() => void run('Requesting site access', grantSiteAccess)}>Grant Site Access (All Websites)</button>}
+        <button className="primary wide" disabled={unsupported || loading || Boolean(busy) || picking}
+          onClick={() => void run('Opening picker', async () => {
+            const result = await request({ type: 'start', ...target });
+            setPicking(Boolean(result.picking));
+          })}>{picking ? 'Picker active' : 'Select Element'}</button>
+      </div></>}
       <p className="hint" role="status">
         {picking ? <>Click an element on the page. Press <kbd>Esc</kbd> to cancel.</> : busy || notice || (loading ? 'Reading the current tab…' : '')}
       </p>
@@ -226,6 +246,7 @@ export default function App() {
   const [tab, setTab] = useState<Browser.tabs.Tab>();
   const [ready, setReady] = useState(false);
   const [saved, setSaved] = useState<SavedReport>();
+  const refreshTabRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     let alive = true;
     let sequence = 0;
@@ -239,6 +260,7 @@ export default function App() {
         if (alive && id === sequence) setReady(true);
       }
     };
+    refreshTabRef.current = refresh;
     const activate = (info: Browser.tabs.OnActivatedInfo) => {
       if (info.windowId === windowId) void refresh().catch(() => {});
     };
@@ -249,6 +271,8 @@ export default function App() {
     };
     browser.tabs.onActivated.addListener(activate);
     browser.tabs.onUpdated.addListener(update);
+    // activeTab grants do not emit a tab update; refresh when the user returns to the panel.
+    window.addEventListener('focus', refresh);
     void browser.windows.getCurrent().then((window) => {
       windowId = window.id;
       return refresh();
@@ -257,6 +281,7 @@ export default function App() {
       alive = false;
       browser.tabs.onActivated.removeListener(activate);
       browser.tabs.onUpdated.removeListener(update);
+      window.removeEventListener('focus', refresh);
     };
   }, []);
 
@@ -265,7 +290,7 @@ export default function App() {
       <div className="mark" aria-hidden="true"><span /></div>
       <h1>FixThis</h1>
     </header>
-    {tab?.id !== undefined ? <CapturePanel key={tab.id} tab={tab} saved={saved} setSaved={setSaved} target={{ tabId: tab.id, windowId: tab.windowId }} />
+    {tab?.id !== undefined ? <CapturePanel key={tab.id} tab={tab} saved={saved} setSaved={setSaved} onRefreshTab={() => refreshTabRef.current()} target={{ tabId: tab.id, windowId: tab.windowId }} />
       : <p className="section subtle" role="status">{ready ? 'Open a browser tab to start a capture.' : 'Finding the current tab…'}</p>}
   </main>;
 }

@@ -9,7 +9,7 @@ const styles = z.record(z.string().regex(/^[a-z-]+$/).max(50), z.string().max(24
 const attributes = z.record(z.string().regex(/^[a-z][a-z0-9-]*$/).max(48), z.string().max(240))
   .refine((value) => Object.keys(value).length <= 24);
 
-const pageSchema = z.object({ url: z.httpUrl().max(2048), title: z.string().max(240), viewport: viewportSchema });
+const pageSchema = z.object({ url: z.url({ protocol: /^https?$/ }).max(2048), title: z.string().max(240), viewport: viewportSchema });
 export const contextSchema = z.object({
   page: pageSchema,
   element: z.object({
@@ -68,7 +68,7 @@ export const contentRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('picking') }),
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('geometry'), id: z.uuid() }),
-  z.object({ type: z.literal('diagnostics-arm'), id: z.uuid(), origin: z.httpUrl() }),
+  z.object({ type: z.literal('diagnostics-arm'), id: z.uuid(), origin: z.url({ protocol: /^https?$/ }) }),
   z.object({ type: z.literal('diagnostics-disarm'), id: z.uuid() }),
 ]);
 export const geometrySchema = z.object({

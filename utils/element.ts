@@ -175,7 +175,7 @@ export function inspect(element: Element): Context {
       styles: computed(element, details),
       rect: box(element.getBoundingClientRect()),
       parent: parent ? { tag: tag(parent), styles: computed(parent, layout), rect: box(parent.getBoundingClientRect()) } : null,
-      hints: customElements.get(element.localName) ? { component: tag(element) } : undefined,
+      hints: window.customElements?.get(element.localName) ? { component: tag(element) } : undefined,
     },
   };
 }
