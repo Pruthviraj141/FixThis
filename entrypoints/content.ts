@@ -1,5 +1,7 @@
 import { browser } from 'wxt/browser';
 import { elementAt, elementLabel, inspect, readGeometry } from '../utils/element';
+import { identifiers } from '../utils/diagnostics-model';
+import { isPrivateContext, sanitizeText } from '../utils/sanitize';
 import { contentRequestSchema, contextSchema, type Request } from '../utils/schema';
 
 export default defineContentScript({
@@ -11,6 +13,50 @@ export default defineContentScript({
 
     function send(message: Request) {
       if (browser.runtime?.id) void browser.runtime.sendMessage(message).catch(() => {});
+    }
+
+    let recorder: { id: string; abort: AbortController } | undefined;
+
+    function viewport() {
+      return { width: window.visualViewport?.width ?? innerWidth,
+        height: window.visualViewport?.height ?? innerHeight, devicePixelRatio };
+    }
+
+    function disarm() {
+      recorder?.abort.abort();
+      recorder = undefined;
+    }
+
+    function arm(id: string, origin: string) {
+      if (location.origin !== origin || ctx.isInvalid) return;
+      if (recorder?.id === id) return viewport();
+      disarm();
+      const abort = new AbortController();
+      recorder = { id, abort };
+      const options = { capture: true, passive: true, signal: abort.signal };
+      const record = (event: Event) => {
+        if (!event.isTrusted || stop || document.hidden || location.origin !== origin) return;
+        const submit = event.type === 'submit';
+        const action = event.composedPath().find((node): node is Element => node instanceof Element && node.matches(
+          submit ? 'form' : 'button,a[href],[role="button"],[role="link"],input[type="submit"],input[type="button"]',
+        ));
+        if (!action) return;
+        const privateElement = isPrivateContext(action);
+        const attributes: Record<string, string> = {};
+        for (const key of ['id', 'data-testid', 'data-test', 'data-cy', 'aria-label']) {
+          if (privateElement && key === 'aria-label') continue;
+          const value = sanitizeText(action.getAttribute(key) ?? '', 200);
+          if (value) attributes[key] = value;
+        }
+        send({ type: 'diagnostics-interaction', id, viewport: viewport(),
+          interaction: { action: submit ? 'submit' : 'click',
+            label: sanitizeText(privateElement ? action.localName : elementLabel(action), 240),
+            identifiers: identifiers(attributes) } });
+      };
+      window.addEventListener('click', record, options);
+      window.addEventListener('submit', record, options);
+      window.addEventListener('pagehide', disarm, options);
+      return viewport();
     }
 
     function pick() {
@@ -143,6 +189,8 @@ export default defineContentScript({
       const parsed = contentRequestSchema.safeParse(raw);
       if (!parsed.success) return;
       const message = parsed.data;
+      if (message.type === 'diagnostics-arm') { respond(arm(message.id, message.origin)); return; }
+      if (message.type === 'diagnostics-disarm' && recorder?.id === message.id) disarm();
       if (message.type === 'pick' && !document.hidden && !ctx.isInvalid) pick();
       if (message.type === 'cancel') stop?.();
       if (message.type === 'geometry') {
@@ -156,6 +204,7 @@ export default defineContentScript({
 
     browser.runtime.onMessage.addListener(onMessage);
     ctx.onInvalidated(() => {
+      disarm();
       stop?.();
       browser.runtime.onMessage.removeListener(onMessage);
       selected = undefined;

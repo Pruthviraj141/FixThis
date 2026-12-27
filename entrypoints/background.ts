@@ -3,7 +3,11 @@ import {
   captureSchema, geometrySchema, pickerStateSchema, requestSchema,
   type Capture, type Request, type Response,
 } from '../utils/schema';
+import type { DiagnosticRequest } from '../utils/diagnostics-model';
+import { diagnosticsController } from '../utils/diagnostics-controller';
 import { cropScreenshot } from '../utils/screenshot';
+
+const isDiagnostic = (message: Request): message is DiagnosticRequest => message.type.startsWith('diagnostics-');
 
 const prefix = 'fixthis:capture:';
 const key = (tabId: number) => prefix + tabId;
@@ -46,6 +50,21 @@ export default defineBackground(() => {
     return tab;
   }
 
+  const injections = new Map<number, Promise<Browser.tabs.MessageSendOptions>>();
+  function ensureContent(tabId: number) {
+    const pending = injections.get(tabId);
+    if (pending) return pending;
+    const injection = (async (): Promise<Browser.tabs.MessageSendOptions> => {
+      const current = await browser.tabs.sendMessage(tabId, { type: 'picking' }, { frameId: 0 }).catch(() => null);
+      if (pickerStateSchema.safeParse(current).success) return { frameId: 0 };
+      const [result] = await browser.scripting.executeScript({ target: { tabId }, files: ['/content-scripts/content.js'] });
+      return result?.documentId ? { documentId: result.documentId } : { frameId: 0 };
+    })().finally(() => injections.delete(tabId));
+    injections.set(tabId, injection);
+    return injection;
+  }
+  const handleDiagnostics = diagnosticsController(active, ensureContent);
+
   async function start(tabId: number, windowId: number) {
     const tab = await active(tabId, windowId);
     if (!tab.url) throw new Error('Click the FixThis toolbar icon on this tab to grant page access.');
@@ -53,12 +72,7 @@ export default defineBackground(() => {
       throw new Error('Chrome restricts access to this page. Open a regular website and try again.');
     }
     try {
-      const current = await browser.tabs.sendMessage(tabId, { type: 'picking' }, { frameId: 0 }).catch(() => null);
-      let target: Browser.tabs.MessageSendOptions = { frameId: 0 };
-      if (!pickerStateSchema.safeParse(current).success) {
-        const [injection] = await browser.scripting.executeScript({ target: { tabId }, files: ['/content-scripts/content.js'] });
-        if (injection?.documentId) target = { documentId: injection.documentId };
-      }
+      const target = await ensureContent(tabId);
       await active(tabId, windowId);
       const result = pickerStateSchema.parse(await browser.tabs.sendMessage(tabId, { type: 'pick' }, target));
       if (!result.picking) throw new Error('Picker unavailable');
@@ -110,6 +124,9 @@ export default defineBackground(() => {
   }
 
   async function handle(message: Request, sender: Browser.runtime.MessageSender): Promise<Response> {
+    if (isDiagnostic(message)) {
+      return { ok: true, ...await handleDiagnostics(message, sender) };
+    }
     if (message.type === 'selected' || message.type === 'picker-ended') {
       const tabId = sender.tab?.id;
       if (tabId === undefined || sender.frameId !== 0 || !sender.documentId ||
@@ -146,7 +163,7 @@ export default defineBackground(() => {
     if (sender.id !== browser.runtime.id) return;
     const parsed = requestSchema.safeParse(raw);
     if (!parsed.success) return;
-    const fromContent = parsed.data.type === 'selected' || parsed.data.type === 'picker-ended';
+    const fromContent = parsed.data.type === 'selected' || parsed.data.type === 'picker-ended' || parsed.data.type === 'diagnostics-interaction';
     if (fromContent ? !sender.tab : sender.url !== browser.runtime.getURL('/sidepanel.html')) return;
     void handle(parsed.data, sender).then(respond, (error: unknown) => {
       if (sender.tab?.id !== undefined) refresh(sender.tab.id);

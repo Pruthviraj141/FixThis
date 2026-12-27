@@ -1,18 +1,17 @@
 import { z } from 'zod';
+import { diagnosticRequests, diagnosticsSnapshotSchema, sessionSchema, viewportSchema } from './diagnostics-model';
 
 export const rect = z.object({
   x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative(),
-});
-const viewport = z.object({
-  width: z.number().positive(), height: z.number().positive(), devicePixelRatio: z.number().positive(),
 });
 const styles = z.record(z.string().regex(/^[a-z-]+$/).max(50), z.string().max(240))
   .refine((value) => Object.keys(value).length <= 40);
 const attributes = z.record(z.string().regex(/^[a-z][a-z0-9-]*$/).max(48), z.string().max(240))
   .refine((value) => Object.keys(value).length <= 24);
 
+const pageSchema = z.object({ url: z.httpUrl().max(2048), title: z.string().max(240), viewport: viewportSchema });
 export const contextSchema = z.object({
-  page: z.object({ url: z.httpUrl().max(2048), title: z.string().max(240), viewport }),
+  page: pageSchema,
   element: z.object({
     tag: z.string().min(1).max(80),
     text: z.string().max(500),
@@ -26,14 +25,20 @@ export const contextSchema = z.object({
   }),
 });
 
-export const reportSchema = contextSchema.extend({
-  version: z.literal(1),
-  issue: z.object({
-    description: z.string().trim().min(1).max(3000),
-    expected: z.string().trim().max(1500),
-    actual: z.string().trim().max(1500),
-  }),
+const issueSchema = z.object({
+  description: z.string().trim().min(1).max(3000),
+  expected: z.string().trim().max(1500),
+  actual: z.string().trim().max(1500),
 });
+export const reportSchema = z.discriminatedUnion('version', [
+  contextSchema.extend({ version: z.literal(1), issue: issueSchema }),
+  z.object({
+    version: z.literal(2), issue: issueSchema,
+    page: pageSchema.extend({ viewport: viewportSchema.optional() }),
+    element: contextSchema.shape.element.optional(),
+    diagnostics: diagnosticsSnapshotSchema,
+  }),
+]);
 
 export const screenshotSchema = z.object({
   url: z.string().max(850_000).regex(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/),
@@ -56,12 +61,15 @@ export const requestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('screenshot'), ...target, id: z.uuid() }),
   z.object({ type: z.literal('selected'), id: z.uuid(), context: contextSchema }),
   z.object({ type: z.literal('picker-ended') }),
+  ...diagnosticRequests,
 ]);
 export const contentRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('pick') }),
   z.object({ type: z.literal('picking') }),
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('geometry'), id: z.uuid() }),
+  z.object({ type: z.literal('diagnostics-arm'), id: z.uuid(), origin: z.httpUrl() }),
+  z.object({ type: z.literal('diagnostics-disarm'), id: z.uuid() }),
 ]);
 export const geometrySchema = z.object({
   element: rect,
@@ -77,6 +85,8 @@ export const responseSchema = z.discriminatedUnion('ok', [
     ok: z.literal(true),
     capture: captureSchema.nullable().optional(),
     picking: z.boolean().optional(),
+    diagnostics: sessionSchema.nullable().optional(),
+    excerpt: z.string().max(600).optional(),
   }),
   z.object({ ok: z.literal(false), error: z.string().max(500) }),
 ]);

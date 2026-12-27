@@ -2,18 +2,13 @@ import { browser, type Browser } from 'wxt/browser';
 import { useEffect, useState } from 'react';
 import { formatStyles, generateReport } from '../../utils/report';
 import { sanitizeUrl } from '../../utils/sanitize';
-import { responseSchema, type Capture, type Request, type Screenshot } from '../../utils/schema';
+import type { Capture, Report, Screenshot } from '../../utils/schema';
+import { prepareSnapshot } from '../../utils/diagnostics-context';
+import { DiagnosticsToolbar, EvidenceView, request, useDiagnostics, type View } from './Diagnostics';
 
 type Target = { tabId: number; windowId: number };
 type Issue = { description: string; expected: string; actual: string };
 const emptyIssue: Issue = { description: '', expected: '', actual: '' };
-
-async function request(message: Request) {
-  const raw: unknown = await browser.runtime.sendMessage(message);
-  const response = responseSchema.parse(raw);
-  if (!response.ok) throw new Error(response.error);
-  return response;
-}
 
 async function png(screenshot: Screenshot) {
   const blob = await (await fetch(screenshot.url)).blob();
@@ -30,7 +25,12 @@ async function png(screenshot: Screenshot) {
   }
 }
 
-function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }) {
+type FrozenReport = Omit<Extract<Report, { version: 2 }>, 'issue'>;
+type SavedReport = { tabId: number; report: FrozenReport };
+
+function CapturePanel({ target, tab, saved, setSaved }: {
+  target: Target; tab: Browser.tabs.Tab; saved?: SavedReport; setSaved: (value?: SavedReport) => void;
+}) {
   const { tabId, windowId } = target;
   const [capture, setCapture] = useState<Capture | null>(null);
   const [picking, setPicking] = useState(false);
@@ -40,11 +40,33 @@ function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [review, setReview] = useState(false);
+  const [view, setView] = useState<View>('Inspect');
+  const snapshot = saved?.tabId === tabId ? saved.report : undefined;
+  const setSnapshot = (report?: FrozenReport) => setSaved(report ? { tabId, report } : undefined);
+  const session = useDiagnostics();
+
   const pageUrl = tab.url ? sanitizeUrl(tab.url) : '';
   const unsupported = Boolean(tab.url && (!pageUrl || pageUrl.startsWith('https://chromewebstore.google.com/')));
   const element = capture?.context.element;
   const screenshot = capture?.screenshot;
-  const report = capture && issue.description.trim() ? generateReport({ version: 1, ...capture.context, issue }) : '';
+  const report = issue.description.trim() ? snapshot && session?.id === snapshot.diagnostics.sessionId
+    ? generateReport({ ...snapshot, issue }) : capture ? generateReport({ version: 1, ...capture.context, issue }) : '' : '';
+  const frozen = session?.id === snapshot?.diagnostics.sessionId ? snapshot : undefined;
+
+  async function captureContext() {
+    if (!session) return;
+    const { diagnostics } = await request({ type: 'diagnostics-snapshot', ...target, id: session.id });
+    if (!diagnostics) return;
+    const context = diagnostics.tabId === tabId && capture?.context.page.url === diagnostics.url ? capture.context : undefined;
+    setSnapshot({
+      version: 2,
+      page: context?.page ?? { url: diagnostics.url, title: diagnostics.title, viewport: diagnostics.viewport },
+      element: context?.element,
+      diagnostics: prepareSnapshot(diagnostics, context?.element.attributes ?? {}, Date.now()),
+    });
+    setReview(true);
+    setNotice('Context captured. Review the report and choose evidence in the diagnostics views.');
+  }
 
   useEffect(() => {
     let sequence = 0;
@@ -97,8 +119,10 @@ function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }
   }
 
   return <>
+    <DiagnosticsToolbar session={session} tabId={tabId} windowId={windowId} busy={Boolean(busy)}
+      blocked={unsupported || !pageUrl} view={view} setView={setView} run={run} clear={() => setSnapshot(undefined)} />
     <section className="section tab-section" aria-label="Current tab">
-      <div className="tab">
+      {view === 'Inspect' && <><div className="tab">
         <span className="dot" data-state={unsupported ? 'blocked' : pageUrl ? 'ready' : 'unknown'} />
         <div>
           <div className="tab-title">{capture?.context.page.title || (pageUrl ? new URL(pageUrl).hostname : 'Current tab')}</div>
@@ -109,14 +133,17 @@ function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }
         onClick={() => void run('Opening picker', async () => {
           const result = await request({ type: 'start', ...target });
           setPicking(Boolean(result.picking));
-        })}>{picking ? 'Picker active' : 'Select Element'}</button>
+        })}>{picking ? 'Picker active' : 'Select Element'}</button></>}
       <p className="hint" role="status">
         {picking ? <>Click an element on the page. Press <kbd>Esc</kbd> to cancel.</> : busy || notice || (loading ? 'Reading the current tab…' : '')}
       </p>
       {error && <p className="error" role="alert">{error}</p>}
     </section>
 
-    <section className="section" aria-labelledby="element-heading">
+    {view !== 'Inspect' && <EvidenceView key={session?.id} session={session} snapshot={frozen?.diagnostics}
+      setSnapshot={(diagnostics) => frozen && setSnapshot({ ...frozen, diagnostics })}
+      tabId={tabId} windowId={windowId} view={view} busy={Boolean(busy)} run={run} />}
+    {view === 'Inspect' && <><section className="section" aria-labelledby="element-heading">
       <div className="section-heading">
         <h2 id="element-heading">Selected element</h2>
         {capture && <button className="quiet" disabled={Boolean(busy)} onClick={() => void run('Clearing capture', async () => {
@@ -124,6 +151,7 @@ function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }
           setPicking(false);
           setCapture(null);
           setIssue(emptyIssue);
+          setSnapshot(undefined);
           setReview(false);
         })}>Clear Capture</button>}
       </div>
@@ -157,7 +185,7 @@ function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }
           <a className="button" href={screenshot.url} download={`FixThis-element.${screenshot.url.startsWith('data:image/png') ? 'png' : 'jpg'}`}>Download</a>
         </>}
       </div>
-    </section>}
+    </section>}</>}
 
     <section className="section issue" aria-labelledby="report-heading">
       <h2 id="report-heading">Issue report</h2>
@@ -170,6 +198,9 @@ function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }
           <label>Actual <textarea value={issue.actual} rows={2} maxLength={1500} onChange={(event) => edit('actual', event.target.value)} /></label>
         </div>
       </details>
+      {session && <button disabled={Boolean(busy) || session.status === 'attaching'} onClick={() =>
+        void run('Capturing diagnostics context', captureContext)}>{frozen ? 'Refresh Context' : session.tabId === tabId ? 'Capture Context' : 'Capture Original Tab Diagnostics'}</button>}
+      {frozen && <p className="subtle">Context captured at {new Date(frozen.diagnostics.capturedAt).toLocaleTimeString()}.</p>}
       {report && <details open={review} onToggle={(event) => setReview(event.currentTarget.open)}>
         <summary>Preview report</summary><pre tabIndex={0}>{report}</pre>
       </details>}
@@ -185,6 +216,7 @@ function CapturePanel({ target, tab }: { target: Target; tab: Browser.tabs.Tab }
 export default function App() {
   const [tab, setTab] = useState<Browser.tabs.Tab>();
   const [ready, setReady] = useState(false);
+  const [saved, setSaved] = useState<SavedReport>();
   useEffect(() => {
     let alive = true;
     let sequence = 0;
@@ -224,7 +256,7 @@ export default function App() {
       <div className="mark" aria-hidden="true"><span /></div>
       <h1>FixThis</h1>
     </header>
-    {tab?.id !== undefined ? <CapturePanel key={tab.id} tab={tab} target={{ tabId: tab.id, windowId: tab.windowId }} />
+    {tab?.id !== undefined ? <CapturePanel key={tab.id} tab={tab} saved={saved} setSaved={setSaved} target={{ tabId: tab.id, windowId: tab.windowId }} />
       : <p className="section subtle" role="status">{ready ? 'Open a browser tab to start a capture.' : 'Finding the current tab…'}</p>}
   </main>;
 }
