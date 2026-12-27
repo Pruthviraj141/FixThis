@@ -1,0 +1,4 @@
+allowBuilds:
+  "esbuild@0.28.2": true
+  "workerd@1.20261217.1": true
+  "core-js-pure@3.52.0": false

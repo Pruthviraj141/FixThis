@@ -51,4 +51,3 @@ export function sanitizeText(value: string, limit: number) {
 export function safeIdentifier(value: string) {
   return value.length <= 80 && !hasCredential(value) && !/[\s\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(value);
 }
-
