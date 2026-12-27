@@ -1,0 +1,126 @@
+:root {
+  color-scheme: light dark;
+  font: 13px/1.45 system-ui, sans-serif;
+  --canvas: #f7f8fa;
+  --surface: #fff;
+  --ink: #19212e;
+  --muted: #536171;
+  --line: #d9dfe6;
+  --accent: #1b4ca5;
+  --accent-hover: #153c85;
+  --accent-ink: #fff;
+  --focus: #2563ce;
+  --danger: #a32a26;
+  --success: #21714e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #15181d;
+    --surface: #1c2027;
+    --ink: #e9edf3;
+    --muted: #abb6c4;
+    --line: #3d4552;
+    --accent: #9cbcff;
+    --accent-hover: #b2cbff;
+    --accent-ink: #122044;
+    --focus: #9cbcff;
+    --danger: #ffaca6;
+    --success: #80d1a8;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); }
+main { max-width: 44rem; margin-inline: auto; }
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+h1, h2, p, pre { margin: 0; }
+h1 { font-size: 16px; font-weight: 700; letter-spacing: -.025em; }
+h2 { font-size: 13px; font-weight: 680; }
+.mark {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--accent);
+}
+.mark span { width: 11px; height: 11px; border: 2px solid var(--accent-ink); border-radius: 2px; }
+.section { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
+.tab { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; overflow-wrap: anywhere; }
+.tab-title { font-weight: 650; }
+.dot { align-self: flex-start; width: 7px; height: 7px; margin-top: 6px; flex: none; border-radius: 100%; background: var(--muted); }
+.dot[data-state="ready"] { background: var(--success); }
+.dot[data-state="blocked"] { background: var(--danger); }
+.subtle, .hint { color: var(--muted); font-size: 12px; }
+.hint:not(:empty), .error { margin-top: 7px; }
+.error { color: var(--danger); overflow-wrap: anywhere; }
+button, .button, textarea { font: inherit; color: inherit; }
+button, .button {
+  display: inline-block;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+  cursor: pointer;
+}
+button:not(:disabled):hover, .button:hover { border-color: var(--focus); }
+button:disabled { opacity: .56; cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.primary:not(:disabled):hover { background: var(--accent-hover); }
+.wide { width: 100%; }
+.quiet { border-color: transparent; background: transparent; padding: 4px 6px; color: var(--muted); font-size: 12px; }
+.element-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  padding: 7px 8px;
+  margin-bottom: 3px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.element-preview code { color: var(--accent); font-weight: 650; }
+.element-preview code span { color: var(--muted); font-weight: 500; }
+.element-preview p { flex-basis: 100%; }
+code, pre, kbd { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+kbd { padding: 1px 4px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); }
+summary { cursor: pointer; padding: 5px 0; font-weight: 550; }
+summary .subtle { font-weight: 400; }
+pre {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+}
+.screenshot { display: block; width: auto; max-width: 100%; max-height: 250px; object-fit: contain; margin: 0 auto 9px; }
+.actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.issue, .optional { display: grid; gap: 7px; }
+.issue label { display: grid; gap: 4px; font-weight: 550; }
+textarea {
+  width: 100%;
+  min-height: 45px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  font-weight: 400;
+  resize: vertical;
+}
+textarea::placeholder { color: var(--muted); }

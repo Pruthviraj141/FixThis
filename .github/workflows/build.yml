@@ -1,0 +1,59 @@
+name: Build FixThis
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fixthis-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare WXT
+        run: pnpm exec wxt prepare
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Build and package Chrome extension
+        run: pnpm exec wxt zip --browser chrome --mv3
+
+      - name: Prepare artifact
+        run: |
+          mkdir -p artifacts
+          cp .output/*-chrome.zip artifacts/FixThis-chrome.zip
+
+      - name: Upload extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: FixThis-chrome
+          path: artifacts/FixThis-chrome.zip
+          retention-days: 14
+          if-no-files-found: error
