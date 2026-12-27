@@ -1,6 +1,6 @@
 {
   "name": "fixthis",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Capture browser UI context and create issue reports for coding agents.",
   "type": "module",
@@ -14,12 +14,18 @@
     "compile": "tsc --noEmit",
     "postinstall": "wxt prepare",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "worker:types": "wrangler types --config worker/wrangler.jsonc worker/worker-configuration.d.ts",
+    "worker:check": "pnpm worker:types && tsc -p worker/tsconfig.json",
+    "worker:test": "vitest run worker",
+    "worker:smoke": "node worker/scripts/smoke.mjs"
   },
   "dependencies": {
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "agents": "0.38.1",
+    "@modelcontextprotocol/server": "2.6.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.14",
@@ -28,7 +34,9 @@
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",
     "web-ext": "^10.5.0",
-    "wxt": "^0.21.3"
+    "wxt": "^0.21.3",
+    "@modelcontextprotocol/client": "2.6.0",
+    "wrangler": "4.177.0"
   },
   "packageManager": "pnpm@12.31.0"
 }

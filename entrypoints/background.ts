@@ -5,6 +5,7 @@ import {
 } from '../utils/schema';
 import type { DiagnosticRequest } from '../utils/diagnostics-model';
 import { diagnosticsController } from '../utils/diagnostics-controller';
+import { registerCloudClient } from '../utils/cloud-client';
 import { cropScreenshot } from '../utils/screenshot';
 
 const isDiagnostic = (message: Request): message is DiagnosticRequest => message.type.startsWith('diagnostics-');
@@ -15,6 +16,7 @@ const timestamp = (value: unknown) => value && typeof value === 'object' &&
   'savedAt' in value && typeof value.savedAt === 'number' ? value.savedAt : 0;
 
 export default defineBackground(() => {
+  registerCloudClient();
   let storeQueue: Promise<unknown> = Promise.resolve();
   let screenshotInProgress = false;
   let activation = 0;

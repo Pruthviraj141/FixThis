@@ -30,3 +30,10 @@ web-ext.config.ts
 .env.*
 !.env.example
 artifacts/
+
+.wrangler/
+.dev.vars
+.dev.vars.*
+worker/worker-configuration.d.ts
+smoke-credentials*
+smoke-report*

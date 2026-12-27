@@ -1,5 +1,6 @@
 import { browser, type Browser } from 'wxt/browser';
 import { useEffect, useState } from 'react';
+import Cloud from './Cloud';
 import { formatStyles, generateReport } from '../../utils/report';
 import { sanitizeUrl } from '../../utils/sanitize';
 import type { Capture, Report, Screenshot } from '../../utils/schema';
@@ -26,7 +27,7 @@ async function png(screenshot: Screenshot) {
 }
 
 type FrozenReport = Omit<Extract<Report, { version: 2 }>, 'issue'>;
-type SavedReport = { tabId: number; report: FrozenReport };
+type SavedReport = { tabId: number; report: FrozenReport; screenshot?: Screenshot };
 
 function CapturePanel({ target, tab, saved, setSaved }: {
   target: Target; tab: Browser.tabs.Tab; saved?: SavedReport; setSaved: (value?: SavedReport) => void;
@@ -42,7 +43,9 @@ function CapturePanel({ target, tab, saved, setSaved }: {
   const [review, setReview] = useState(false);
   const [view, setView] = useState<View>('Inspect');
   const snapshot = saved?.tabId === tabId ? saved.report : undefined;
-  const setSnapshot = (report?: FrozenReport) => setSaved(report ? { tabId, report } : undefined);
+  const setSnapshot = (report?: FrozenReport, screenshot?: Screenshot) => setSaved(report ? {
+    tabId, report, screenshot: report.diagnostics.capturedAt === snapshot?.diagnostics.capturedAt ? saved?.screenshot : screenshot,
+  } : undefined);
   const session = useDiagnostics();
 
   const pageUrl = tab.url ? sanitizeUrl(tab.url) : '';
@@ -63,7 +66,7 @@ function CapturePanel({ target, tab, saved, setSaved }: {
       page: context?.page ?? { url: diagnostics.url, title: diagnostics.title, viewport: diagnostics.viewport },
       element: context?.element,
       diagnostics: prepareSnapshot(diagnostics, context?.element.attributes ?? {}, Date.now()),
-    });
+    }, context ? capture?.screenshot : undefined);
     setReview(true);
     setNotice('Context captured. Review the report and choose evidence in the diagnostics views.');
   }
@@ -210,6 +213,12 @@ function CapturePanel({ target, tab, saved, setSaved }: {
           setNotice('Markdown report copied.');
         })}>Copy Report</button>
     </section>
+    <Cloud report={{
+      markdown: report, title: issue.description,
+      pageUrl: frozen?.page.url ?? capture?.context.page.url,
+      capturedAt: frozen?.diagnostics.capturedAt ?? capture?.savedAt,
+      screenshot: frozen ? saved?.screenshot : screenshot,
+    }} />
   </>;
 }
 

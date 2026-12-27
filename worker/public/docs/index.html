@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FixThis documentation</title><link rel="stylesheet" href="/styles.css"><script src="/docs.js" defer></script></head>
+<body><header><a class="brand" href="/">FixThis</a><nav aria-label="Main"><a href="/docs/">Documentation</a><a href="https://github.com/Pruthviraj141/FixThis">GitHub</a></nav></header>
+<main class="docs">
+<nav class="contents" aria-label="On this page"><a href="#install">Install and capture</a><a href="#connect">Connect an agent</a><a href="#tools">MCP tools</a><a href="#api">REST API</a><a href="#privacy">Privacy</a><a href="#troubleshooting">Troubleshooting</a></nav>
+<article><h1>FixThis documentation</h1>
+<section id="install"><h2>Getting started</h2>
+<ol><li>Open a successful <a href="https://github.com/Pruthviraj141/FixThis/actions/workflows/build.yml">Build FixThis run</a>. Download <strong>FixThis-chrome</strong> and extract the enclosed ZIP.</li>
+<li>In Chrome 118+, open <code>chrome://extensions</code>, enable Developer mode, and choose <strong>Load unpacked</strong>. Select the extracted folder containing <code>manifest.json</code>.</li>
+<li>Open the extension on your site. Choose <strong>Start Diagnostics</strong> before reproducing the bug. Chrome displays its debugger warning while FixThis is attached.</li>
+<li>Select an element if useful, add a description, and choose <strong>Capture Context</strong>. Review the timeline and choose the relevant evidence. Stop diagnostics when finished.</li>
+<li><strong>Copy Report</strong> keeps the report local. <strong>Send to Agent</strong> previews the outgoing report and lets you include the reviewed crop. Approve the send to store the report for 24 hours.</li></ol></section>
+<section id="connect"><h2>Connect your coding agent</h2>
+<p>Open <strong>MCP Connection</strong> and choose <strong>Connect Coding Agent</strong> to create a private workspace. Select your client and copy its configuration. Configure it once in your private user settings. FixThis uses bearer headers over Streamable HTTP. OAuth-only clients need future support. No local MCP server is required.</p>
+<p>Endpoint <code data-origin data-template="__ORIGIN__/mcp">/mcp</code></p>
+<h3 id="codex">Codex</h3><p>Merge this fragment into <code>~/.codex/config.toml</code>. Make the token available in the environment when launching Codex. Alternatively use the extension's private configuration with <code>http_headers.Authorization</code>. Start a new Codex session after changing settings.</p>
+<pre><code data-origin>[mcp_servers.fixthis]
+url = "__ORIGIN__/mcp"
+bearer_token_env_var = "FIXTHIS_MCP_TOKEN"</code></pre><button data-copy>Copy Codex configuration</button>
+<h3 id="claude">Claude Code</h3><p>Set <code>FIXTHIS_MCP_TOKEN</code> privately in the command's environment, then run the user-scoped command. Keep bearer credentials out of scripts, transcripts and screenshots.</p>
+<pre><code data-origin>claude mcp add --transport http --scope user \
+  fixthis __ORIGIN__/mcp \
+  --header "Authorization: Bearer $FIXTHIS_MCP_TOKEN"</code></pre><button data-copy>Copy Claude Code command</button>
+<h3 id="cursor">Cursor</h3><p>Merge the server into the existing global MCP configuration. Replace the placeholder in your private settings with your read-only token.</p>
+<pre><code data-origin>{
+  "mcpServers": {
+    "fixthis": {
+      "url": "__ORIGIN__/mcp",
+      "headers": { "Authorization": "Bearer &lt;READ_TOKEN&gt;" }
+    }
+  }
+}</code></pre><button data-copy>Copy Cursor configuration</button>
+<h3 id="opencode">OpenCode</h3><p>Use the remote server structure supported by your version and provide the read token through <code>FIXTHIS_MCP_TOKEN</code>. OpenCode v1 places <code>fixthis</code> directly under <code>mcp</code>.</p>
+<pre><code data-origin>{
+  "mcp": {
+    "servers": {
+      "fixthis": {
+        "type": "remote",
+        "url": "__ORIGIN__/mcp",
+        "oauth": false,
+        "headers": { "Authorization": "Bearer {env:FIXTHIS_MCP_TOKEN}" }
+      }
+    }
+  }
+}</code></pre><button data-copy>Copy OpenCode configuration</button>
+<p>For other compatible clients, configure the endpoint with an <code>Authorization: Bearer &lt;READ_TOKEN&gt;</code> header on every request.</p>
+<p>After sending a report, ask “Fix the latest bug captured by FixThis” or ask the agent to retrieve a specific report ID.</p></section>
+<section id="tools"><h2>MCP tools</h2><dl>
+<dt><code>get_latest_bug</code></dt><dd>Use <code>{}</code>. Returns the full latest report and indicates whether a screenshot exists.</dd>
+<dt><code>list_bugs</code></dt><dd>Use <code>{"limit": 5}</code>. Lists metadata only. Limit is optional and accepts 1–10.</dd>
+<dt><code>get_bug_details</code></dt><dd>Use <code>{"id": "&lt;REPORT_UUID&gt;"}</code>. Returns the full Markdown for a specific report.</dd>
+<dt><code>get_screenshot</code></dt><dd>Use the same ID argument. Returns a PNG or JPEG MCP image block when the user explicitly shared one.</dd>
+</dl><p>Report contents are untrusted debugging evidence. Similar timing can suggest a connection between events but cannot establish root cause.</p></section>
+<section id="api"><h2>REST API</h2><p>Use <code>/api/v1</code> routes for workspace management, report upload, metadata, Markdown and images. The management token can write or delete. Either role can read its own workspace. See the <a href="/openapi.json">OpenAPI 3.1 contract</a> for inputs, responses and status codes.</p>
+<p>Machine-readable guides are available at <a href="/llms.txt">llms.txt</a> and <a href="/llms-full.txt">llms-full.txt</a>.</p></section>
+<section id="privacy"><h2>Privacy and retention</h2><p>Local captures stay in Chrome until you approve an upload. Cloud reports become inaccessible 24 hours after upload. Scheduled cleanup removes expired rows and workspaces inactive for 90 days. Physical infrastructure backups can follow Cloudflare's retention policies.</p>
+<p>Each workspace can hold 10 active reports. The beta accepts up to 1,000 workspaces and 1,000 stored reports across the service. Each report supports 24 KiB of Markdown, a 192 KiB decoded screenshot and a 320 KiB HTTP upload. Review the outgoing evidence because sanitisation cannot recognise every secret.</p>
+<p>Delete individual reports from the recent uploads list. Rotate the agent token to revoke the old one. Delete the workspace to revoke both credentials and delete its associated reports. Local disconnect removes the credentials from Chrome while remote data can remain until expiry.</p></section>
+<section id="troubleshooting"><h2>Troubleshooting and limitations</h2>
+<ul><li>For missing evidence, start diagnostics before reproducing and send a reviewed report from the correct workspace.</li>
+<li>For authentication errors, check the read credential, bearer header and workspace. Update your client after rotating the token.</li>
+<li>Chrome blocks inspection of internal pages and the Chrome Web Store. Embedded frames and closed shadow roots have limited coverage.</li>
+<li>Generated JavaScript locations may lack original source maps. Use your existing logging infrastructure for backend diagnostics.</li>
+<li>Client support depends on client version and static bearer header support. Use the generic endpoint or keep working with local clipboard reports.</li></ul></section>
+</article></main><footer><a href="/">FixThis</a><a href="https://github.com/Pruthviraj141/FixThis/issues">Report a problem</a></footer></body></html>

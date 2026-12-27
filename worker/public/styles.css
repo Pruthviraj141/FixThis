@@ -1,0 +1,17 @@
+:root{color-scheme:light dark;--paper:light-dark(#fafbf9,#141817);--ink:light-dark(#172723,#e5eeea);--line:light-dark(#cad8d2,#3b4d46);--accent:light-dark(#145a47,#9cdec6);--muted:light-dark(#42534d,#bacac3);font:16px/1.65 system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink)}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem max(5vw,calc((100vw - 1160px)/2));border-bottom:1px solid var(--line)}
+header nav,footer{display:flex;flex-wrap:wrap;gap:clamp(.7rem,3vw,2rem)}footer{justify-content:flex-start;border-top:1px solid var(--line);border-bottom:0}
+a{color:var(--accent);text-underline-offset:.22em}.brand{font-size:1.4rem;font-weight:750;text-decoration:none;color:var(--ink)}
+main{width:min(90%,1160px);margin:0 auto;padding:clamp(2rem,7vw,5rem) 0}h1,h2,h3{line-height:1.15;letter-spacing:-.025em}
+h1{font-size:clamp(2.5rem,6.7vw,5rem);max-width:16ch;margin:0 0 1.25rem}h2{font-size:1.55rem}
+.home>p{max-width:57ch;color:var(--muted);font-size:1.125rem}.actions{display:flex;flex-wrap:wrap;gap:.75rem}
+.button,button{border:1px solid var(--line);border-radius:.35rem;padding:.5rem .85rem;background:var(--paper);color:var(--ink);text-decoration:none;font:inherit;cursor:pointer}
+.primary{background:var(--accent);color:var(--paper);border-color:var(--accent);font-weight:650}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:1.6rem;border-top:1px solid var(--line);margin-top:3.5rem}
+.steps p,dd{color:var(--muted)}.docs{display:grid;grid-template-columns:minmax(11rem,1fr) minmax(0,4fr);gap:2.1rem;padding-top:2.5rem}
+.docs h1{max-width:none;font-size:clamp(2rem,5.5vw,3.5rem)}.contents{align-self:start;position:sticky;top:1rem;display:grid;gap:.4rem}
+article{max-width:77ch}article section{border-top:1px solid var(--line);margin-top:1.8rem;padding-top:.5rem;scroll-margin-top:.75rem}
+pre{overflow:auto;border:1px solid var(--line);padding:1rem;border-radius:.35rem;margin-bottom:.45rem}code{font-size:.87em;overflow-wrap:anywhere}
+dt{font-weight:650}dd{margin:0 0 .65rem}li+li{margin-top:.45rem}:focus-visible{outline:2px solid var(--accent);outline-offset:.25rem}
+@media(max-width:680px){.steps,.docs{grid-template-columns:1fr}.contents{position:static;display:flex;flex-wrap:wrap;gap:.5rem 1rem}.steps{gap:0}header{align-items:flex-start}}
